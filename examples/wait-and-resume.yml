@@ -1,0 +1,62 @@
+# wait-and-resume.yml — the dispatch pattern.
+#
+# Job 1 does its work, registers a durable wait with AgentCoffeeBreak and
+# ends. The hosted runner is released immediately — no 6-hour job limit
+# is burning while you wait. When the wait is over, your relay fires the
+# repository_dispatch and the second workflow picks the work up.
+#
+# One-time setup (see ../relay/README.md): deploy the relay, then set the
+# repository secret WAIT_AND_WAKE_RELAY_KEY and the repository variable
+# WAIT_AND_WAKE_RELAY_URL. From the second run on, also keep your
+# AgentCoffeeBreak credentials as the ACB_CLIENT_ID / ACB_CLIENT_SECRET
+# secrets (the first run prints them once in its step summary).
+
+name: Wait and resume (dispatch)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  # The workflow token is handed to your relay to fire exactly one
+  # repository_dispatch on this repository. That call needs the token
+  # to be allowed to write repository content metadata; if your token
+  # policy forbids it, pass a PAT from a secret as github-token instead.
+  contents: write
+
+jobs:
+  start-and-wait:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Do the work that has to happen before the wait
+        run: echo "Preparing whatever the wait is for…"
+
+      - name: Register the wait and end this job
+        id: wait
+        uses: AgentCoffeeBreak/wait-and-wake-action@v1
+        with:
+          duration: '2h'                       # or: at: '2027-01-01T09:00:00Z'
+          event-type: 'acb-wake'
+          message: 'Bake window over — resume the release.'
+          relay-url: ${{ vars.WAIT_AND_WAKE_RELAY_URL }}
+          relay-key: ${{ secrets.WAIT_AND_WAKE_RELAY_KEY }}
+          acb-client-id: ${{ secrets.ACB_CLIENT_ID }}
+          acb-client-secret: ${{ secrets.ACB_CLIENT_SECRET }}
+
+      - name: This job ends here — in seconds, not after 2 hours
+        run: echo "Wait ${{ steps.wait.outputs.job-id }} fires at ${{ steps.wait.outputs.due-at }} UTC."
+
+---
+
+# The resume workflow lives in its own file (.github/workflows/resume.yml):
+#
+# name: Resume after the wait
+# on:
+#   repository_dispatch:
+#     types: [acb-wake]
+# jobs:
+#   resume:
+#     runs-on: ubuntu-latest
+#     steps:
+#       - run: echo "Woken. AgentCoffeeBreak job ${{ github.event.client_payload.acb_job_id }} fired at ${{ github.event.client_payload.fired_at }}."
+#       - name: Pick the work up here
+#         run: echo "Continue the release…"

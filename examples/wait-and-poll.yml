@@ -1,0 +1,60 @@
+# wait-and-poll.yml — the zero-infrastructure pattern.
+#
+# No relay, no GitHub token handover. One workflow registers the wait and
+# ends; a companion workflow polls AgentCoffeeBreak for the job and
+# continues when it has fired. GitHub schedules are best-effort and run
+# at most every five minutes, so the resume can lag the fire time —
+# if you need the resume the minute the wait is over, use the relay
+# pattern (wait-and-resume.yml) instead.
+
+name: Wait (register)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  start-and-wait:
+    runs-on: ubuntu-latest
+    outputs:
+      job-id: ${{ steps.wait.outputs.job-id }}
+    steps:
+      - name: Register the wait and end this job
+        id: wait
+        uses: AgentCoffeeBreak/wait-and-wake-action@v1
+        with:
+          duration: '2h'                       # or: at: '2027-01-01T09:00:00Z'
+          message: 'Bake window over — resume the release.'
+          acb-client-id: ${{ secrets.ACB_CLIENT_ID }}
+          acb-client-secret: ${{ secrets.ACB_CLIENT_SECRET }}
+      - run: echo "Poll for job ${{ steps.wait.outputs.job-id }} — it fires at ${{ steps.wait.outputs.due-at }} UTC."
+
+---
+
+# The companion workflow (.github/workflows/resume-by-polling.yml):
+#
+# name: Resume by polling
+# on:
+#   workflow_dispatch:
+#     inputs:
+#       job-id: { description: 'AgentCoffeeBreak job id', required: true }
+#   # Or run it on a schedule while a wait is outstanding:
+#   # schedule: [{ cron: '*/10 * * * *' }]
+# jobs:
+#   resume:
+#     runs-on: ubuntu-latest
+#     steps:
+#       - name: Get poll.sh from the action repository
+#         uses: actions/checkout@v4
+#         with:
+#           repository: AgentCoffeeBreak/wait-and-wake-action
+#           path: wait-and-wake
+#       - name: Wait for the job to fire
+#         id: poll
+#         env:
+#           JOB_ID: ${{ inputs.job-id }}
+#           ACB_CLIENT_ID: ${{ secrets.ACB_CLIENT_ID }}
+#           ACB_CLIENT_SECRET: ${{ secrets.ACB_CLIENT_SECRET }}
+#           POLL_TIMEOUT: '1500'
+#         run: ./wait-and-wake/poll.sh
+#       - name: Pick the work up here
+#         run: echo "The wait is over — continue the release…"

@@ -1,0 +1,19 @@
+# wait-and-wake relay — Cloudflare Worker configuration template.
+# Copy to wrangler.toml, fill in your own values, then:
+#   npx wrangler kv namespace create ARMS        # paste the id below
+#   npx wrangler secret put RELAY_KEY            # a long random string you invent
+#   npx wrangler deploy
+# Your relay URL is the workers.dev address wrangler prints
+# (or your own custom domain). It costs nothing on the Workers free plan.
+
+name = "wait-and-wake-relay"
+main = "cloudflare-worker.js"
+compatibility_date = "2025-01-01"
+
+[[kv_namespaces]]
+binding = "ARMS"
+id = "<your-kv-namespace-id>"
+
+# Optional: point the relay at a different AgentCoffeeBreak endpoint.
+# [vars]
+# ACB_ENDPOINT = "https://agentcoffeebreak.com"

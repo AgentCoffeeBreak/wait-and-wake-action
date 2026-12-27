@@ -1,0 +1,69 @@
+name: 'Wait and Wake — durable wait for GitHub Actions'
+description: 'Stop burning a hosted runner on a long wait. This step registers a durable timer with AgentCoffeeBreak and ends green in seconds; when the wait is over, your workflow resumes via repository_dispatch (through your own tiny relay) or a polling companion workflow. Hosted jobs are capped at 6 hours — a durable wait is not.'
+author: 'AgentCoffeeBreak'
+branding:
+  icon: 'clock'
+  color: 'purple'
+inputs:
+  duration:
+    description: 'How long to wait: a number of seconds, or with a suffix — 90s, 30m, 2h, 1d. Give either duration or at.'
+    required: false
+  at:
+    description: 'Absolute UTC wake time, ISO 8601 (e.g. 2027-01-01T09:00:00Z). Give either duration or at.'
+    required: false
+  event-type:
+    description: 'The repository_dispatch event type your resume workflow listens for.'
+    required: false
+    default: 'acb-wake'
+  message:
+    description: 'Optional note stored on the timer and delivered with the wake-up.'
+    required: false
+    default: ''
+  relay-url:
+    description: 'Base URL of YOUR relay endpoint (see relay/ in this repository). AgentCoffeeBreak sends its signed webhook there and your relay fires the repository_dispatch. Leave empty to resume by polling instead.'
+    required: false
+    default: ''
+  relay-key:
+    description: 'The relay key you chose when deploying your relay. Treat it like a password — pass it from a secret.'
+    required: false
+    default: ''
+  github-token:
+    description: 'Token your relay uses for exactly one repository_dispatch to this repository when the wait fires. Default is the workflow token; note it expires when the registering job ends, so for waits longer than that, pass a PAT from a secret instead.'
+    required: false
+    default: ${{ github.token }}
+  acb-endpoint:
+    description: 'AgentCoffeeBreak base URL.'
+    required: false
+    default: 'https://agentcoffeebreak.com'
+  acb-client-id:
+    description: 'Your AgentCoffeeBreak client id (from the ACB_CLIENT_ID secret). Leave empty on the first run: the action derives a stable id from your repository name and the service issues the secret once — save both as repository secrets afterwards.'
+    required: false
+    default: ''
+  acb-client-secret:
+    description: 'Your AgentCoffeeBreak client secret (from the ACB_CLIENT_SECRET secret). Required once your client id exists.'
+    required: false
+    default: ''
+outputs:
+  job-id:
+    description: 'The AgentCoffeeBreak job id of the registered wait.'
+  due-at:
+    description: 'UTC time the wait fires (ISO 8601).'
+  client-id:
+    description: 'The AgentCoffeeBreak client id the wait was registered under.'
+runs:
+  using: 'composite'
+  steps:
+    - name: Register the durable wait with AgentCoffeeBreak
+      shell: bash
+      env:
+        INPUT_DURATION: ${{ inputs.duration }}
+        INPUT_AT: ${{ inputs.at }}
+        INPUT_EVENT_TYPE: ${{ inputs.event-type }}
+        INPUT_MESSAGE: ${{ inputs.message }}
+        INPUT_RELAY_URL: ${{ inputs.relay-url }}
+        INPUT_RELAY_KEY: ${{ inputs.relay-key }}
+        INPUT_GITHUB_TOKEN: ${{ inputs.github-token }}
+        INPUT_ACB_ENDPOINT: ${{ inputs.acb-endpoint }}
+        INPUT_ACB_CLIENT_ID: ${{ inputs.acb-client-id }}
+        INPUT_ACB_CLIENT_SECRET: ${{ inputs.acb-client-secret }}
+      run: ${{ github.action_path }}/register.sh
