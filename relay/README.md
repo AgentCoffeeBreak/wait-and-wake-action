@@ -18,8 +18,8 @@ your workflow ──registers wait──▶ AgentCoffeeBreak
 ```
 
 **Your GitHub token never touches AgentCoffeeBreak.** It travels from your
-workflow to your relay, is stored there (in a KV record that expires after
-the wait) for exactly one purpose — one dispatch POST to your repository —
+workflow to your relay, is stored there (in the relay's own Durable
+Object storage) for exactly one purpose — one dispatch POST to your repository —
 and is deleted after the dispatch. AgentCoffeeBreak only ever holds the
 webhook URL you registered.
 
@@ -29,12 +29,15 @@ You need a free Cloudflare account. Any other always-on HTTPS endpoint that
 runs the same logic works too — the worker is one file, no dependencies.
 
 ```bash
-cp relay/wrangler.toml.example relay/wrangler.toml   # fill in a name
+cp relay/wrangler.toml.example relay/wrangler.toml   # give the worker your own name
 cd relay
-npx wrangler kv namespace create ARMS                # paste the id into wrangler.toml
 npx wrangler secret put RELAY_KEY                    # invent a long random string
 npx wrangler deploy                                  # prints your relay URL
 ```
+
+The arm records and logs live in a Durable Object that ships with the
+worker (declared in `wrangler.toml`) — there is nothing else to
+provision: no KV namespace, no database.
 
 Then pass two inputs to the action (the key from a secret, never in plain
 text in a workflow you share):
